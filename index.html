@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Шериф Перекати-поле</title>
+<style>
+:root{color-scheme:dark;--gold:#ffd25e;--ink:#2b1408;--red:#c8442c}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#120904;display:flex;align-items:center;justify-content:center;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff3dc}
+#wrap{position:relative;width:min(100vw,calc(100vh*16/9));aspect-ratio:16/9;background:#c55a3a;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2vmin;text-align:center;padding:3vmin;background:rgba(43,20,8,.62)}
+.ov h1{margin:0;font-size:clamp(22px,5vw,64px);color:var(--gold);text-shadow:.12em .12em 0 var(--ink);letter-spacing:.03em}
+.ov p{margin:0;max-width:44em;font-size:clamp(13px,1.9vw,24px);line-height:1.45}
+.btn{font:inherit;font-weight:800;font-size:clamp(14px,2.2vw,28px);color:#fff;background:var(--red);border:.18em solid var(--ink);box-shadow:0 .2em 0 #6d1d0e;padding:.6em 1.2em;cursor:pointer;border-radius:.2em;min-height:44px}
+.btn:active{transform:translateY(.15em);box-shadow:0 .05em 0 #6d1d0e}
+.btn.alt{background:#7a5a2b;box-shadow:0 .2em 0 #3d2c14;font-size:clamp(12px,1.6vw,20px)}
+.btn:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#panel{position:absolute;left:1.2%;bottom:2%;width:min(34%,420px);background:rgba(30,14,5,.82);border:2px solid var(--ink);border-radius:8px;padding:.8em 1em;font-size:clamp(11px,1.15vw,15px);backdrop-filter:blur(2px)}
+#panel summary{cursor:pointer;font-weight:700;color:var(--gold);list-style:none}
+#panel summary::-webkit-details-marker{display:none}
+#panel summary::before{content:"⚙ "}
+.row{margin-top:.7em}
+.row label{display:flex;justify-content:space-between;gap:.5em}
+.row output{color:var(--gold);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--gold);margin:.2em 0 0}
+.meter{position:relative;height:1.3em;border:2px solid var(--ink);background:#1a0d05;border-radius:4px;overflow:hidden}
+.meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#5be3a0,#ffd25e 65%,#ff6a4d)}
+.meter b{position:absolute;top:0;bottom:0;width:2px}
+#mkN{background:#6ec7ff}#mkJ{background:#fff}
+#status{font-weight:700;margin-top:.4em}
+#status.ok{color:#7dffb0}#status.err{color:#ff8a7a}
+#topbtns{position:absolute;right:1.2%;top:2%;display:flex;gap:.5em}
+#topbtns .btn{font-size:clamp(11px,1.2vw,16px);padding:.45em .8em;box-shadow:none;border-width:2px}
+#hint{position:absolute;right:1.5%;bottom:2%;font-size:clamp(10px,1.1vw,14px);opacity:.85;text-align:right;text-shadow:1px 1px 0 var(--ink)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv" width="1280" height="720"></canvas>
+
+  <div id="topbtns">
+    <button class="btn alt" id="stopBtn" type="button" hidden>Выключить микрофон</button>
+    <button class="btn alt" id="fsBtn" type="button">На весь экран</button>
+  </div>
+
+  <details id="panel" open>
+    <summary>Громкость и калибровка</summary>
+    <div class="row">
+      <div class="meter" aria-label="Громкость микрофона"><i id="lvl"></i><b id="mkN"></b><b id="mkJ"></b></div>
+      <div id="status" role="status" aria-live="polite">Микрофон выключен — клавиатура: → и Пробел</div>
+    </div>
+    <div class="row">
+      <label for="sN">Порог фонового шума (начало движения) <output id="oN"></output></label>
+      <input id="sN" type="range" min="1" max="80" step="1" value="12">
+    </div>
+    <div class="row">
+      <label for="sJ">Порог прыжка (громкий крик) <output id="oJ"></output></label>
+      <input id="sJ" type="range" min="10" max="98" step="1" value="55">
+    </div>
+    <div class="row">
+      <label for="sH">Множитель высоты прыжка <output id="oH"></output></label>
+      <input id="sH" type="range" min="0.4" max="2.5" step="0.05" value="1">
+    </div>
+  </details>
+
+  <div id="hint">Клавиатура: → вперёд, Пробел / ↑ прыжок</div>
+
+  <div class="ov" id="startOv">
+    <h1>ШЕРИФ ПЕРЕКАТИ-ПОЛЕ</h1>
+    <p>Говори тихо — шериф катится вперёд. Крикни громко — прыгнет, чем громче, тем выше.</p>
+    <button class="btn" id="startBtn" type="button">Старт / Включить микрофон</button>
+    <button class="btn alt" id="kbBtn" type="button">Играть с клавиатуры</button>
+    <p id="startMsg" style="min-height:1.5em"></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- Константы ---------- */
+  var W = 1280, H = 720;
+  var GROUND_Y = 650;            // нижняя точка шерифа
+  var CELL_H = 190;              // высота ячейки спрайт-листа на экране (px)
+  var STATIC_RATIO = 0.85;       // высота статичного спрайта относительно ячейки (как кадр 6)
+  var PLAYER_X = 340;            // центр шерифа по X
+  var GRAVITY = 2700;            // px/s^2
+  var V_MIN = 820, V_MAX = 1450, V_CAP = 1500;
+  var MAX_SPEED = 620;           // скорость прокрутки мира, px/s
+  var VY_THR = 140;              // порог velocityY для кадров взлёта/падения
+  var CROUCH_MS = 70, LAND_MS = 130, RECOVER_MS = 100;
+  var FRAMES = 6;
+
+  /* ---------- Элементы ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), ctx = cv.getContext("2d");
+  var startOv = $("startOv"), startBtn = $("startBtn"), kbBtn = $("kbBtn"), startMsg = $("startMsg");
+  var stopBtn = $("stopBtn"), fsBtn = $("fsBtn"), statusEl = $("status");
+  var lvlEl = $("lvl"), mkN = $("mkN"), mkJ = $("mkJ");
+  var sN = $("sN"), sJ = $("sJ"), sH = $("sH"), oN = $("oN"), oJ = $("oJ"), oH = $("oH");
+
+  /* ---------- Картинки (относительные пути) ---------- */
+  var imgs = { bg: new Image(), sheet: new Image(), still: new Image() };
+  var loaded = { bg: false, sheet: false, still: false };
+  var failed = [];
+  function load(key, src) {
+    imgs[key].onload = function () { loaded[key] = true; };
+    imgs[key].onerror = function () { failed.push(src); showAssetError(); };
+    imgs[key].src = src;
+  }
+  function showAssetError() {
+    if (!failed.length) return;
+    startMsg.textContent = "Не найдены файлы: " + failed.join(", ") + " (должны лежать рядом с index.html, имена строчными буквами)";
+  }
+  load("bg", "./bg_texas.png");
+  load("sheet", "./sheriff_jump_spritesheet.png");
+  load("still", "./sheriff_tumbleweed.png");
+
+  /* ---------- Настройки калибровки ---------- */
+  var cfg = { noise: 0.12, jump: 0.55, mult: 1 };
+  function loadCfg() {
+    try {
+      var s = JSON.parse(localStorage.getItem("sheriffCfg") || "null");
+      if (s) { cfg.noise = +s.noise || cfg.noise; cfg.jump = +s.jump || cfg.jump; cfg.mult = +s.mult || cfg.mult; }
+    } catch (e) {}
+  }
+  function saveCfg() { try { localStorage.setItem("sheriffCfg", JSON.stringify(cfg)); } catch (e) {} }
+  function syncUI() {
+    if (cfg.jump <= cfg.noise + 0.03) cfg.jump = Math.min(0.99, cfg.noise + 0.03);
+    sN.value = Math.round(cfg.noise * 100); sJ.value = Math.round(cfg.jump * 100); sH.value = cfg.mult;
+    oN.textContent = Math.round(cfg.noise * 100) + "%";
+    oJ.textContent = Math.round(cfg.jump * 100) + "%";
+    oH.textContent = "×" + cfg.mult.toFixed(2);
+    mkN.style.left = (cfg.noise * 100) + "%";
+    mkJ.style.left = (cfg.jump * 100) + "%";
+  }
+  sN.addEventListener("input", function () { cfg.noise = sN.value / 100; syncUI(); saveCfg(); });
+  sJ.addEventListener("input", function () { cfg.jump = sJ.value / 100; syncUI(); saveCfg(); });
+  sH.addEventListener("input", function () { cfg.mult = parseFloat(sH.value); syncUI(); saveCfg(); });
+  loadCfg(); syncUI();
+
+  /* ---------- Микрофон ---------- */
+  var audioCtx = null, analyser = null, micStream = null, micSource = null;
+  var timeBuf = null, micOn = false;
+  var micLevel = 0;              // 0..1, сглаженная громкость
+  var calibFloor = 0;
+
+  function setStatus(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = cls || "";
+    if (!micOn && cls === "err") startMsg.textContent = text;
+  }
+
+  function errText(e) {
+    var n = e && e.name;
+    if (n === "NotAllowedError" || n === "SecurityError") return "Доступ к микрофону запрещён. Разреши его (значок замка слева в адресной строке) и нажми «Старт» снова.";
+    if (n === "NotFoundError" || n === "OverconstrainedError") return "Микрофон не найден. Подключи устройство или играй с клавиатуры.";
+    if (n === "NotReadableError" || n === "AbortError") return "Микрофон занят другой программой или недоступен.";
+    return "Ошибка микрофона: " + ((e && (e.message || e.name)) || "неизвестно");
+  }
+
+  function stopMic() {
+    micOn = false;
+    if (micSource) { try { micSource.disconnect(); } catch (e) {} micSource = null; }
+    if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; }
+    if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+    analyser = null; timeBuf = null; micLevel = 0;
+    stopBtn.hidden = true;
+    startBtn.textContent = "Старт / Включить микрофон";
+  }
+
+  // Вызывается ТОЛЬКО из обработчика клика (требование политик браузера)
+  function startMic() {
+    if (micOn) { hideStart(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus("Микрофон недоступен: нужна HTTPS-страница (GitHub Pages) и современный браузер. Работает клавиатура.", "err");
+      return;
+    }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { setStatus("Web Audio не поддерживается этим браузером.", "err"); return; }
+
+    // Контекст создаём прямо в обработчике клика и сразу будим
+    try { audioCtx = new AC(); } catch (e) { setStatus(errText(e), "err"); return; }
+    var resumeP = audioCtx.state === "suspended" ? audioCtx.resume() : Promise.resolve();
+    setStatus("Запрашиваю доступ к микрофону…", "");
+    startBtn.disabled = true;
+
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      micStream = stream;
+      return resumeP.catch(function () {}).then(function () {
+        if (audioCtx.state === "suspended") return audioCtx.resume();
+      });
+    }).then(function () {
+      micSource = audioCtx.createMediaStreamSource(micStream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0;
+      timeBuf = new Float32Array(analyser.fftSize);   // один буфер на всю сессию
+      micSource.connect(analyser);                    // к destination НЕ подключаем: нет эха
+      micStream.getAudioTracks()[0].addEventListener("ended", function () {
+        stopMic(); setStatus("Микрофон отключился. Нажми «Старт», чтобы включить снова.", "err"); showStart();
+      });
+      micOn = true;
+      startBtn.disabled = false;
+      stopBtn.hidden = false;
+      startBtn.textContent = "Продолжить";
+      setStatus("Микрофон активен", "ok");
+      hideStart();
+    }).catch(function (e) {
+      startBtn.disabled = false;
+      stopMic();
+      setStatus(errText(e), "err");
+    });
+  }
+
+  function readLevel(dt) {
+    if (!micOn || !analyser) return 0;
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    analyser.getFloatTimeDomainData(timeBuf);
+    var sum = 0, i, v;
+    for (i = 0; i < timeBuf.length; i++) { v = timeBuf[i]; sum += v * v; }
+    var rms = Math.sqrt(sum / timeBuf.length);
+    var db = 20 * Math.log10(rms + 1e-7);               // dBFS
+    var raw = Math.max(0, Math.min(1, (db + 60) / 50)); // -60 dB → 0, -10 dB → 1
+    var k = raw > micLevel ? 1 - Math.exp(-dt * 40) : 1 - Math.exp(-dt * 6); // быстрый рост, плавный спад
+    micLevel += (raw - micLevel) * k;
+    return micLevel;
+  }
+
+  /* ---------- Клавиатура ---------- */
+  var keys = { right: false, jump: false };
+  function keyHandler(down) {
+    return function (e) {
+      var c = e.code;
+      if (c === "ArrowRight" || c === "KeyD") { keys.right = down; e.preventDefault(); }
+      else if (c === "Space" || c === "ArrowUp" || c === "KeyW") { keys.jump = down; e.preventDefault(); }
+    };
+  }
+  window.addEventListener("keydown", keyHandler(true));
+  window.addEventListener("keyup", keyHandler(false));
+  window.addEventListener("blur", function () { keys.right = keys.jump = false; });
+
+  /* ---------- Состояние игры ---------- */
+  var scrollFar = 0, scrollNear = 0, speed = 0;
+  var p = { y: GROUND_Y, vy: 0, state: "ground", t: 0, peak: 0, armed: true, rot: 0, bob: 0 };
+  var running = false;
+
+  function begin(state) { p.state = state; p.t = 0; }
+
+  function update(dt, level) {
+    var kbMove = keys.right, kbJump = keys.jump;
+    var moveLevel = level;
+    if (kbMove) moveLevel = Math.max(moveLevel, 0.6);
+    var jumpLevel = level;
+    if (kbJump) jumpLevel = Math.max(jumpLevel, 0.75);
+
+    // Движение вперёд: от порога шума, пропорционально громкости
+    var target = 0;
+    if (moveLevel > cfg.noise) {
+      target = Math.min(1, (moveLevel - cfg.noise) / Math.max(0.05, cfg.jump - cfg.noise));
+    }
+    speed += (target * MAX_SPEED - speed) * (1 - Math.exp(-dt * 8));
+    scrollFar += speed * 0.3 * dt;
+    scrollNear += speed * dt;
+
+    // Прыжок
+    var onGround = p.state === "ground" || p.state === "landing" || p.state === "recover";
+    if (jumpLevel < cfg.jump * 0.75) p.armed = true;
+
+    if (onGround && p.armed && jumpLevel >= cfg.jump) {
+      p.armed = false; p.peak = jumpLevel; begin("crouch");
+    }
+    if (p.state === "crouch") {
+      p.peak = Math.max(p.peak, jumpLevel);
+      p.t += dt * 1000;
+      if (p.t >= CROUCH_MS) {
+        var f = Math.min(1, (p.peak - cfg.jump) / Math.max(0.05, 1 - cfg.jump));
+        var v = (V_MIN + f * (V_MAX - V_MIN)) * cfg.mult;
+        p.vy = -Math.min(V_CAP, v);
+        begin("air");
+      }
+    } else if (p.state === "air") {
+      p.vy += GRAVITY * dt;
+      p.y += p.vy * dt;
+      if (p.y >= GROUND_Y) { p.y = GROUND_Y; p.vy = 0; begin("landing"); }
+    } else if (p.state === "landing") {
+      p.t += dt * 1000; if (p.t >= LAND_MS) begin("recover");
+    } else if (p.state === "recover") {
+      p.t += dt * 1000; if (p.t >= RECOVER_MS) begin("ground");
+    }
+
+    // Покачивание/вращение на земле
+    p.bob += dt * (3 + speed / 90);
+    p.rot += (speed / 150) * dt;            // качение пропорционально скорости
+  }
+
+  /* ---------- Отрисовка ---------- */
+  function drawTiled(sy, sh, dy, scroll) {
+    var img = imgs.bg, iw = img.naturalWidth, ih = img.naturalHeight;
+    var ky = ih / H;
+    var o = ((scroll % (2 * W)) + 2 * W) % (2 * W);
+    var i0 = Math.floor(o / W);
+    for (var i = i0; i <= i0 + 1; i++) {
+      var x = Math.round(i * W - o);
+      if (i & 1) {                          // зеркальные тайлы → бесшовный стык
+        ctx.save(); ctx.translate(x + W, 0); ctx.scale(-1, 1);
+        ctx.drawImage(img, 0, sy * ky, iw, sh * ky, 0, dy, W + 1, sh);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, 0, sy * ky, iw, sh * ky, x, dy, W + 1, sh);
+      }
+    }
+  }
+
+  function drawBackground() {
+    if (!loaded.bg) { ctx.fillStyle = "#c55a3a"; ctx.fillRect(0, 0, W, H); return; }
+    drawTiled(0, H, 0, scrollFar);                       // дальний слой
+    var top = 610, n = 8, sh = (H - top) / n;           // ближний слой с плавным верхом
+    for (var i = 0; i < n; i++) {
+      ctx.globalAlpha = (i + 1) / n;
+      drawTiled(top + i * sh, sh + 1, top + i * sh, scrollNear);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function frameIndex() {
+    switch (p.state) {
+      case "crouch": return 0;
+      case "air":
+        if (p.vy < -VY_THR) return 1;
+        if (p.vy > VY_THR) return 3;
+        return 2;
+      case "landing": return 4;
+      case "recover": return 5;
+      default: return -1;
+    }
+  }
+
+  function drawPlayer() {
+    var shadowScale = 1 - Math.min(0.6, (GROUND_Y - p.y) / 700);
+    ctx.fillStyle = "rgba(60,25,10,.35)";
+    ctx.beginPath();
+    ctx.ellipse(PLAYER_X, GROUND_Y + 4, 85 * shadowScale, 12 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    var fi = frameIndex();
+    if (fi >= 0 && loaded.sheet) {
+      var fw = imgs.sheet.naturalWidth / FRAMES, fh = imgs.sheet.naturalHeight;
+      var s = CELL_H / fh, dw = fw * s;
+      // низ-центр кадра = точка опоры
+      ctx.drawImage(imgs.sheet, Math.round(fi * fw), 0, Math.round(fw), fh,
+        Math.round(PLAYER_X - dw / 2), Math.round(p.y - CELL_H), Math.round(dw), CELL_H);
+    } else if (loaded.still) {
+      var h = CELL_H * STATIC_RATIO, w = h * imgs.still.naturalWidth / imgs.still.naturalHeight;
+      var sway = Math.sin(p.bob) * 0.05 + (speed > 5 ? p.rot * 0 : 0);
+      var squishY = 1 + Math.sin(p.bob * 2) * 0.015;
+      ctx.save();
+      ctx.translate(PLAYER_X, p.y);
+      ctx.rotate(sway);
+      ctx.scale(1, squishY);
+      ctx.drawImage(imgs.still, Math.round(-w / 2), Math.round(-h), Math.round(w), Math.round(h));
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#7a4a1e";
+      ctx.beginPath(); ctx.arc(PLAYER_X, p.y - 60, 60, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function render() {
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, W, H);
+    drawBackground();
+    drawPlayer();
+  }
+
+  /* ---------- Главный цикл ---------- */
+  var last = 0;
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - last) / 1000 || 0.016);
+    last = ts;
+    var level = readLevel(dt);
+    lvlEl.style.width = (Math.max(level, 0) * 100).toFixed(1) + "%";
+    if (running) update(dt, level);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- Экраны и кнопки ---------- */
+  function hideStart() { startOv.hidden = true; running = true; }
+  function showStart() { startOv.hidden = false; running = false; }
+
+  startBtn.addEventListener("click", startMic);
+  kbBtn.addEventListener("click", function () {
+    setStatus(micOn ? "Микрофон активен" : "Микрофон выключен — клавиатура: → и Пробел", micOn ? "ok" : "");
+    hideStart();
+  });
+  stopBtn.addEventListener("click", function () {
+    stopMic(); setStatus("Микрофон выключен — клавиатура: → и Пробел", "");
+  });
+  fsBtn.addEventListener("click", function () {
+    var el = $("wrap");
+    if (document.fullscreenElement) { document.exitFullscreen(); }
+    else if (el.requestFullscreen) { el.requestFullscreen().catch(function () {}); }
+  });
+
+  window.addEventListener("pagehide", stopMic);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && micOn && audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  });
+
+  if (!window.isSecureContext) {
+    startMsg.textContent = "Страница открыта без HTTPS — микрофон может не работать. Используй GitHub Pages (https://…).";
+  }
+
+  ctx.imageSmoothingEnabled = false;
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
