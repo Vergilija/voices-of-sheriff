@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Шериф Перекати-поле</title>
+<style>
+:root{color-scheme:dark;--gold:#ffd25e;--ink:#2b1408;--red:#c8442c}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#120904;display:flex;align-items:center;justify-content:center;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff3dc}
+#wrap{position:relative;width:min(100vw,calc(100vh*16/9));aspect-ratio:16/9;background:#c55a3a;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2vmin;text-align:center;padding:3vmin;background:rgba(43,20,8,.66)}
+.ov h1{margin:0;font-size:clamp(22px,5vw,64px);color:var(--gold);text-shadow:.12em .12em 0 var(--ink);letter-spacing:.03em}
+.ov p{margin:0;max-width:44em;font-size:clamp(13px,1.9vw,24px);line-height:1.45}
+.btn{font:inherit;font-weight:800;font-size:clamp(14px,2.2vw,28px);color:#fff;background:var(--red);border:.18em solid var(--ink);box-shadow:0 .2em 0 #6d1d0e;padding:.6em 1.2em;cursor:pointer;border-radius:.2em;min-height:44px}
+.btn:active{transform:translateY(.15em);box-shadow:0 .05em 0 #6d1d0e}
+.btn.alt{background:#7a5a2b;box-shadow:0 .2em 0 #3d2c14;font-size:clamp(12px,1.6vw,20px)}
+.btn:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#hud{position:absolute;left:1.2%;top:2%;width:min(30%,380px);font-size:clamp(11px,1.2vw,16px);text-shadow:1px 1px 0 var(--ink);pointer-events:none}
+.meter{position:relative;height:1.1em;border:2px solid var(--ink);background:rgba(26,13,5,.75);border-radius:4px;overflow:hidden}
+.meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#5be3a0,#ffd25e 65%,#ff6a4d)}
+.meter b{position:absolute;top:0;bottom:0;width:2px}
+#mkN{background:#6ec7ff}#mkJ{background:#fff}#mkM{background:#ffd25e}
+#status{font-weight:700;margin-top:.3em}
+#status.ok{color:#7dffb0}#status.err{color:#ff8a7a}
+#stats{margin-top:.2em;font-variant-numeric:tabular-nums;font-weight:700}
+#panel{position:absolute;right:1.2%;top:10%;width:min(34%,400px);background:rgba(30,14,5,.9);border:2px solid var(--ink);border-radius:8px;padding:.8em 1em;font-size:clamp(11px,1.15vw,15px)}
+#panel h3{margin:0;color:var(--gold);font-size:1.1em}
+.row{margin-top:.7em}
+.row label{display:flex;justify-content:space-between;gap:.5em}
+.row output{color:var(--gold);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--gold);margin:.2em 0 0}
+#topbtns{position:absolute;right:1.2%;top:2%;display:flex;gap:.5em}
+#topbtns .btn{font-size:clamp(11px,1.2vw,16px);padding:.45em .8em;box-shadow:none;border-width:2px}
+#hint{position:absolute;right:1.5%;bottom:2%;font-size:clamp(10px,1.1vw,14px);opacity:.9;text-align:right;text-shadow:1px 1px 0 var(--ink)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv" width="1280" height="720"></canvas>
+
+  <div id="hud">
+    <div class="meter" aria-label="Громкость микрофона"><i id="lvl"></i><b id="mkN"></b><b id="mkJ"></b><b id="mkM"></b></div>
+    <div id="status" role="status" aria-live="polite">Микрофон выключен — клавиатура: → и Пробел</div>
+    <div id="stats"></div>
+  </div>
+
+  <div id="topbtns">
+    <button class="btn alt" id="calBtn" type="button" aria-expanded="false">⚙ Калибровка (H)</button>
+    <button class="btn alt" id="stopBtn" type="button" hidden>Выключить микрофон</button>
+    <button class="btn alt" id="fsBtn" type="button">На весь экран</button>
+  </div>
+
+  <div id="panel" hidden>
+    <h3>Калибровка микрофона</h3>
+    <div class="row">
+      <label for="sN">Порог фонового шума (начало движения) <output id="oN"></output></label>
+      <input id="sN" type="range" min="1" max="80" step="1" value="12">
+    </div>
+    <div class="row">
+      <label for="sJ">Порог прыжка (громкий крик) <output id="oJ"></output></label>
+      <input id="sJ" type="range" min="10" max="98" step="1" value="55">
+    </div>
+    <div class="row">
+      <label for="sH">Громкость самого высокого прыжка <output id="oH"></output></label>
+      <input id="sH" type="range" min="30" max="100" step="1" value="90">
+      <div style="opacity:.8;margin-top:.2em">Высота прыжка растёт вместе с громкостью: от порога прыжка (белая метка) до этой метки (золотая).</div>
+    </div>
+  </div>
+
+  <div id="hint">Клавиатура: → вперёд · Пробел / ↑ прыжок · Shift+Пробел сильный прыжок · R с чекпоинта · H калибровка</div>
+
+  <div class="ov" id="startOv">
+    <h1>ШЕРИФ ПЕРЕКАТИ-ПОЛЕ</h1>
+    <p>Тихий звук — шериф катится вперёд. Громкий крик — прыжок: чем громче, тем выше и дальше. Перепрыгивай пропасти, обходи кактусовые шипы и докатись до финиша!</p>
+    <button class="btn" id="startBtn" type="button">Старт / Включить микрофон</button>
+    <button class="btn alt" id="kbBtn" type="button">Играть с клавиатуры</button>
+    <p id="startMsg" style="min-height:1.5em"></p>
+  </div>
+
+  <div class="ov" id="winOv" hidden>
+    <h1>ШЕРИФ ДОБРАЛСЯ!</h1>
+    <p id="winMsg"></p>
+    <button class="btn" id="againBtn" type="button">Ещё раз</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- Константы ---------- */
+  var W = 1280, H = 720;
+  var CELL_H = 190, STATIC_RATIO = 0.85;
+  var SCREEN_X = 360;                 // где шериф стоит на экране
+  var GRAVITY = 2700;
+  var H_MIN = 125, H_MAX = 390;         // высота прыжка (px): тихий порог → самый громкий
+  var MAX_SPEED = 620, AIR_MIN = 0.8; // минимум горизонтальной скорости в прыжке
+  var VY_THR = 140;
+  var CROUCH_MS = 70, LAND_MS = 130, RECOVER_MS = 100;
+  var FRAMES = 6;
+  var HW = 48, HWS = 34, HK = 30;     // полуширина: стена / опора / шипы
+  var SPIKE_H = 36, DEATH_Y = 840;
+
+  /* ---------- Элементы ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), ctx = cv.getContext("2d");
+  var startOv = $("startOv"), winOv = $("winOv"), startBtn = $("startBtn"), kbBtn = $("kbBtn"), startMsg = $("startMsg");
+  var stopBtn = $("stopBtn"), fsBtn = $("fsBtn"), calBtn = $("calBtn"), panel = $("panel"), statusEl = $("status");
+  var lvlEl = $("lvl"), mkN = $("mkN"), mkJ = $("mkJ"), mkM = $("mkM"), statsEl = $("stats"), winMsg = $("winMsg"), againBtn = $("againBtn");
+  var sN = $("sN"), sJ = $("sJ"), sH = $("sH"), oN = $("oN"), oJ = $("oJ"), oH = $("oH");
+
+  /* ---------- Картинки (относительные пути) ---------- */
+  var imgs = { bg: new Image(), sheet: new Image(), still: new Image() };
+  var loaded = { bg: false, sheet: false, still: false };
+  var failed = [];
+  function load(key, src) {
+    imgs[key].onload = function () { loaded[key] = true; };
+    imgs[key].onerror = function () {
+      failed.push(src);
+      startMsg.textContent = "Не найдены файлы: " + failed.join(", ") + " (должны лежать рядом с index.html, имена строчными)";
+    };
+    imgs[key].src = src;
+  }
+  load("bg", "./bg_texas.png");
+  load("sheet", "./sheriff_jump_spritesheet.png");
+  load("still", "./sheriff_tumbleweed.png");
+
+  /* ---------- Калибровка ---------- */
+  var cfg = { noise: 0.12, jump: 0.55, max: 0.9 };
+  try {
+    var saved = JSON.parse(localStorage.getItem("sheriffCfg") || "null");
+    if (saved) { cfg.noise = +saved.noise || cfg.noise; cfg.jump = +saved.jump || cfg.jump; cfg.max = +saved.max || cfg.max; }
+  } catch (e) {}
+  function saveCfg() { try { localStorage.setItem("sheriffCfg", JSON.stringify(cfg)); } catch (e) {} }
+  function syncUI() {
+    if (cfg.jump <= cfg.noise + 0.03) cfg.jump = Math.min(0.9, cfg.noise + 0.03);
+    if (cfg.max < cfg.jump + 0.05) cfg.max = Math.min(1, cfg.jump + 0.05);
+    sN.value = Math.round(cfg.noise * 100); sJ.value = Math.round(cfg.jump * 100); sH.value = Math.round(cfg.max * 100);
+    oN.textContent = Math.round(cfg.noise * 100) + "%";
+    oJ.textContent = Math.round(cfg.jump * 100) + "%";
+    oH.textContent = Math.round(cfg.max * 100) + "%";
+    mkN.style.left = (cfg.noise * 100) + "%";
+    mkJ.style.left = (cfg.jump * 100) + "%";
+    mkM.style.left = (cfg.max * 100) + "%";
+  }
+  sN.addEventListener("input", function () { cfg.noise = sN.value / 100; syncUI(); saveCfg(); });
+  sJ.addEventListener("input", function () { cfg.jump = sJ.value / 100; syncUI(); saveCfg(); });
+  sH.addEventListener("input", function () { cfg.max = sH.value / 100; syncUI(); saveCfg(); });
+  syncUI();
+
+  function togglePanel(force) {
+    var show = typeof force === "boolean" ? force : panel.hidden;
+    panel.hidden = !show;
+    calBtn.setAttribute("aria-expanded", String(show));
+  }
+  calBtn.addEventListener("click", function () { togglePanel(); calBtn.blur(); });
+
+  /* ---------- Микрофон ---------- */
+  var audioCtx = null, analyser = null, micStream = null, micSource = null;
+  var timeBuf = null, micOn = false, micLevel = 0;
+
+  function setStatus(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = cls || "";
+    if (!micOn && cls === "err") startMsg.textContent = text;
+  }
+  function errText(e) {
+    var n = e && e.name;
+    if (n === "NotAllowedError" || n === "SecurityError") return "Доступ к микрофону запрещён. Разреши его (значок замка слева в адресной строке) и нажми «Старт» снова.";
+    if (n === "NotFoundError" || n === "OverconstrainedError") return "Микрофон не найден. Подключи устройство или играй с клавиатуры.";
+    if (n === "NotReadableError" || n === "AbortError") return "Микрофон занят другой программой или недоступен.";
+    return "Ошибка микрофона: " + ((e && (e.message || e.name)) || "неизвестно");
+  }
+  function stopMic() {
+    micOn = false;
+    if (micSource) { try { micSource.disconnect(); } catch (e) {} micSource = null; }
+    if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; }
+    if (audioCtx) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+    analyser = null; timeBuf = null; micLevel = 0;
+    stopBtn.hidden = true;
+    startBtn.textContent = "Старт / Включить микрофон";
+  }
+  // Только из клика (политики безопасности браузеров)
+  function startMic() {
+    if (micOn) { hideStart(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus("Микрофон недоступен: нужна HTTPS-страница (GitHub Pages) и современный браузер. Работает клавиатура.", "err");
+      return;
+    }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { setStatus("Web Audio не поддерживается этим браузером.", "err"); return; }
+    try { audioCtx = new AC(); } catch (e) { setStatus(errText(e), "err"); return; }
+    var resumeP = audioCtx.state === "suspended" ? audioCtx.resume() : Promise.resolve();
+    setStatus("Запрашиваю доступ к микрофону…", "");
+    startBtn.disabled = true;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      micStream = stream;
+      return resumeP.catch(function () {}).then(function () {
+        if (audioCtx.state === "suspended") return audioCtx.resume();
+      });
+    }).then(function () {
+      micSource = audioCtx.createMediaStreamSource(micStream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0;
+      timeBuf = new Float32Array(analyser.fftSize);
+      micSource.connect(analyser);               // к destination не подключаем — нет эха
+      micStream.getAudioTracks()[0].addEventListener("ended", function () {
+        stopMic(); setStatus("Микрофон отключился. Нажми «Старт», чтобы включить снова.", "err"); showStart();
+      });
+      micOn = true;
+      startBtn.disabled = false;
+      stopBtn.hidden = false;
+      startBtn.textContent = "Продолжить";
+      setStatus("Микрофон активен", "ok");
+      hideStart();
+    }).catch(function (e) {
+      startBtn.disabled = false;
+      stopMic();
+      setStatus(errText(e), "err");
+    });
+  }
+  function readLevel(dt) {
+    if (!micOn || !analyser) return 0;
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    analyser.getFloatTimeDomainData(timeBuf);
+    var sum = 0, i, v;
+    for (i = 0; i < timeBuf.length; i++) { v = timeBuf[i]; sum += v * v; }
+    var rms = Math.sqrt(sum / timeBuf.length);
+    var db = 20 * Math.log10(rms + 1e-7);
+    var raw = Math.max(0, Math.min(1, (db + 60) / 50));
+    var k = raw > micLevel ? 1 - Math.exp(-dt * 40) : 1 - Math.exp(-dt * 6);
+    micLevel += (raw - micLevel) * k;
+    return micLevel;
+  }
+
+  /* ---------- Клавиатура ---------- */
+  var keys = { right: false, jump: false, strong: false };
+  window.addEventListener("keydown", function (e) {
+    var c = e.code;
+    if (c === "ArrowRight" || c === "KeyD") { keys.right = true; e.preventDefault(); }
+    else if (c === "Space" || c === "ArrowUp" || c === "KeyW") { keys.jump = true; keys.strong = e.shiftKey; e.preventDefault(); }
+    else if (c === "KeyR" && running) { die(true); }
+    else if (c === "KeyH") { togglePanel(); }
+  });
+  window.addEventListener("keyup", function (e) {
+    var c = e.code;
+    if (c === "ArrowRight" || c === "KeyD") keys.right = false;
+    else if (c === "Space" || c === "ArrowUp" || c === "KeyW") { keys.jump = false; keys.strong = false; }
+  });
+  window.addEventListener("blur", function () { keys.right = keys.jump = keys.strong = false; });
+
+  /* ---------- Уровень (Техас) ---------- */
+  // t: "s" — скала-столб (сплошная), "f" — деревянный настил (проходим снизу)
+  var plats = [
+    { x: 0,    w: 900, y: 600, t: "s" },
+    { x: 1060, w: 560, y: 600, t: "s" },
+    { x: 1860, w: 460, y: 540, t: "s" },
+    { x: 2620, w: 420, y: 540, t: "s" },
+    { x: 3380, w: 560, y: 480, t: "s" },
+    { x: 4140, w: 240, y: 450, t: "f" },
+    { x: 4560, w: 240, y: 400, t: "f" },
+    { x: 4960, w: 240, y: 450, t: "f" },
+    { x: 5360, w: 700, y: 540, t: "s" },
+    { x: 6540, w: 560, y: 540, t: "s" },
+    { x: 7400, w: 400, y: 480, t: "s" },
+    { x: 8060, w: 400, y: 420, t: "s" },
+    { x: 8680, w: 760, y: 480, t: "s" },
+    { x: 9900, w: 900, y: 540, t: "s" }
+  ];
+  var spikes = [
+    { x: 600,  w: 90,  y: 600 },
+    { x: 1530, w: 70,  y: 600 },
+    { x: 3700, w: 100, y: 480 },
+    { x: 5800, w: 200, y: 540 },
+    { x: 6920, w: 90,  y: 540 },
+    { x: 9020, w: 220, y: 480 }
+  ];
+  var cps = [
+    { x: 200,  y: 600 }, { x: 1900, y: 540 }, { x: 3450, y: 480 }, { x: 5400, y: 540 },
+    { x: 6580, y: 540 }, { x: 7440, y: 480 }, { x: 8720, y: 480 }, { x: 9940, y: 540 }
+  ];
+  var cacti = [
+    { x: 380, y: 600, h: 100 }, { x: 1500, y: 600, h: 84 }, { x: 2150, y: 540, h: 110 },
+    { x: 3800, y: 480, h: 90 }, { x: 5470, y: 540, h: 96 }, { x: 6760, y: 540, h: 104 },
+    { x: 7620, y: 480, h: 88 }, { x: 9160, y: 480, h: 108 }, { x: 10310, y: 540, h: 100 }
+  ];
+  var FINISH_X = 10510, END_X = 10810;
+
+  // Текстуры (рисуются один раз)
+  function rng(seed) { return function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+  function solidTex(w, seed) {
+    var h = 560, c = document.createElement("canvas"); c.width = w; c.height = h;
+    var g = c.getContext("2d"), r = rng(seed), U = 6, x, y;
+    var bands = ["#c4572f", "#b84e2b", "#a94525", "#b84e2b"];
+    g.fillStyle = "#4a1d12"; g.fillRect(0, 0, w, h);
+    for (y = 0; y < h; y += U) for (x = 0; x < w; x += U) {
+      var col = bands[Math.floor(y / 56) % 4], q = r();
+      if (q < 0.12) col = "#8f3a22"; else if (q > 0.94) col = "#d9783c";
+      g.fillStyle = col; g.fillRect(x, y, U, U);
+    }
+    g.fillStyle = "#7d3320";                                  // слои породы
+    for (y = 90; y < h; y += 112) g.fillRect(4, y, w - 8, 4);
+    g.fillStyle = "#f2b25f"; g.fillRect(0, 0, w, 20);          // песчаная шапка
+    g.fillStyle = "#ffd48a"; g.fillRect(0, 0, w, 6);
+    for (x = 0; x < w; x += 12) { g.fillStyle = "#f2b25f"; g.fillRect(x, 20, 12, 6 + Math.floor(r() * 3) * 6); }
+    g.fillStyle = "#4a1d12"; g.fillRect(0, 0, 4, h); g.fillRect(w - 4, 0, 4, h);
+    g.fillStyle = "rgba(60,20,10,.28)"; g.fillRect(w - 18, 26, 14, h);
+    return c;
+  }
+  function plankTex(w) {
+    var h = 30, c = document.createElement("canvas"); c.width = w; c.height = h;
+    var g = c.getContext("2d"), x;
+    g.fillStyle = "#4a2a12"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#8a5a2b"; g.fillRect(2, 2, w - 4, h - 6);
+    g.fillStyle = "#b27a3e"; g.fillRect(2, 2, w - 4, 6);
+    g.fillStyle = "#5e3a1a";
+    for (x = 56; x < w - 8; x += 56) g.fillRect(x, 2, 3, h - 6);
+    g.fillStyle = "#2b1408";
+    for (x = 12; x < w - 10; x += 56) { g.fillRect(x, 12, 4, 4); }
+    return c;
+  }
+  plats.forEach(function (pl, i) { pl.tex = pl.t === "s" ? solidTex(pl.w, 100 + i * 17) : plankTex(pl.w); });
+
+  /* ---------- Состояние ---------- */
+  var speed = 0, camX = 0, camY = 0, flash = 0, deaths = 0, elapsed = 0, won = false, running = false;
+  var curCp = cps[0], statsT = 0;
+  var p = { x: 200, y: 600, vy: 0, state: "ground", t: 0, peak: 0, armed: false, bob: 0, onGround: true, airVx: 0 };
+
+  function begin(st) { p.state = st; p.t = 0; }
+
+  function resetGame() {
+    curCp = cps[0]; deaths = 0; elapsed = 0; won = false;
+    placeAtCheckpoint(); camX = 0; camY = 0;
+  }
+  function placeAtCheckpoint() {
+    p.x = curCp.x; p.y = curCp.y; p.vy = 0; p.onGround = true; p.airVx = 0;
+    speed = 0; p.armed = false; begin("ground");
+    camX = Math.max(0, Math.min(END_X - W, p.x - SCREEN_X)); camY = 0;
+  }
+  function die(manual) {
+    if (!manual) { deaths++; flash = 0.55; }
+    placeAtCheckpoint();
+  }
+
+  function platformUnder(x, y) {
+    for (var i = 0; i < plats.length; i++) {
+      var pl = plats[i];
+      if (Math.abs(pl.y - y) < 2 && x + HWS > pl.x && x - HWS < pl.x + pl.w) return pl;
+    }
+    return null;
+  }
+
+  function update(dt, level) {
+    var moveLevel = level, jumpLevel = level;
+    if (keys.right) moveLevel = Math.max(moveLevel, cfg.noise + (cfg.jump - cfg.noise) * 0.85);
+    if (keys.jump) jumpLevel = Math.max(jumpLevel, cfg.jump + (cfg.max - cfg.jump) * (keys.strong ? 1 : 0.5));
+
+    var target = 0;
+    if (moveLevel > cfg.noise) target = Math.min(1, (moveLevel - cfg.noise) / Math.max(0.05, cfg.jump - cfg.noise));
+    speed += (target * MAX_SPEED - speed) * (1 - Math.exp(-dt * 8));
+
+    if (jumpLevel < cfg.jump * 0.75) p.armed = true;
+
+    // Старт прыжка (с небольшим приседанием, за это время ловим пик громкости)
+    if (p.onGround && p.state !== "crouch" && p.armed && jumpLevel >= cfg.jump) {
+      p.armed = false; p.peak = jumpLevel; begin("crouch");
+    }
+    if (p.state === "crouch") {
+      p.peak = Math.max(p.peak, jumpLevel);
+      p.t += dt * 1000;
+      if (p.t >= CROUCH_MS) {
+        var f = Math.max(0, Math.min(1, (p.peak - cfg.jump) / Math.max(0.05, cfg.max - cfg.jump)));
+        var hgt = H_MIN + f * (H_MAX - H_MIN);        // высота прыжка прямо пропорциональна громкости
+        p.vy = -Math.sqrt(2 * GRAVITY * hgt);
+        p.airVx = Math.max(speed, MAX_SPEED * AIR_MIN);
+        p.onGround = false;
+        begin("air");
+      }
+    }
+
+    // Горизонталь + стены скал
+    var vx = p.onGround ? (p.state === "crouch" ? 0 : speed) : p.airVx;
+    p.x += vx * dt;
+    for (var i = 0; i < plats.length; i++) {
+      var pl = plats[i];
+      if (pl.t !== "s") continue;
+      if (p.y > pl.y + 10 && p.x + HW > pl.x && p.x - HW < pl.x + pl.w) {
+        p.x = (p.x < pl.x + pl.w * 0.5) ? pl.x - HW : pl.x + pl.w + HW;
+        speed = 0; if (!p.onGround) p.airVx = 0;
+      }
+    }
+    if (p.x < HW) p.x = HW;
+
+    // Вертикаль
+    if (p.onGround) {
+      if (p.state === "landing") { p.t += dt * 1000; if (p.t >= LAND_MS) begin("recover"); }
+      else if (p.state === "recover") { p.t += dt * 1000; if (p.t >= RECOVER_MS) begin("ground"); }
+      if (!platformUnder(p.x, p.y)) {            // сошёл с края
+        p.onGround = false; p.vy = 1; p.airVx = speed; begin("air");
+      }
+    } else {
+      p.vy += GRAVITY * dt;
+      var ny = p.y + p.vy * dt;
+      if (p.vy > 0) {
+        var land = null;
+        for (var j = 0; j < plats.length; j++) {
+          var q = plats[j];
+          if (p.x + HWS > q.x && p.x - HWS < q.x + q.w && p.y <= q.y + 2 && ny >= q.y) {
+            if (!land || q.y < land.y) land = q;
+          }
+        }
+        if (land) { p.y = land.y; p.vy = 0; p.onGround = true; begin("landing"); }
+        else p.y = ny;
+      } else p.y = ny;
+      if (p.y > DEATH_Y) { die(); return; }
+    }
+
+    // Шипы
+    for (var k = 0; k < spikes.length; k++) {
+      var sp = spikes[k];
+      if (p.x + HK > sp.x && p.x - HK < sp.x + sp.w && p.y > sp.y - 22 && p.y < sp.y + 40) { die(); return; }
+    }
+    // Чекпоинты и финиш
+    if (p.onGround) for (var c = 0; c < cps.length; c++) if (p.x >= cps[c].x && cps[c].x > curCp.x) curCp = cps[c];
+    if (p.x >= FINISH_X && !won) finish();
+
+    p.bob += dt * (3 + speed / 90);
+  }
+
+  function fmt(t) { var m = Math.floor(t / 60), s = Math.floor(t % 60); return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s; }
+  function finish() {
+    won = true; running = false;
+    winMsg.textContent = "Время: " + fmt(elapsed) + " · Падений и шипов: " + deaths;
+    winOv.hidden = false;
+  }
+
+  /* ---------- Отрисовка ---------- */
+  function drawTiled(scroll) {
+    var img = imgs.bg, iw = img.naturalWidth, ih = img.naturalHeight;
+    var o = ((scroll % (2 * W)) + 2 * W) % (2 * W);
+    var i0 = Math.floor(o / W);
+    for (var i = i0; i <= i0 + 1; i++) {
+      var x = Math.round(i * W - o);
+      if (i & 1) {
+        ctx.save(); ctx.translate(x + W, 0); ctx.scale(-1, 1);
+        ctx.drawImage(img, 0, 0, iw, ih, 0, 0, W + 1, H);
+        ctx.restore();
+      } else ctx.drawImage(img, 0, 0, iw, ih, x, 0, W + 1, H);
+    }
+  }
+  function drawBackground() {
+    if (!loaded.bg) { ctx.fillStyle = "#c55a3a"; ctx.fillRect(0, 0, W, H); return; }
+    drawTiled(camX * 0.25);
+    var g = ctx.createLinearGradient(0, 420, 0, H);     // тёмный каньон внизу — пропасть
+    g.addColorStop(0, "rgba(40,14,6,0)"); g.addColorStop(1, "rgba(40,14,6,.9)");
+    ctx.fillStyle = g; ctx.fillRect(0, 420, W, H - 420);
+  }
+  function drawCactus(sx, sy, h) {
+    ctx.fillStyle = "#1d3a12";
+    ctx.fillRect(sx - 14, sy - h - 3, 28, h + 3);
+    ctx.fillRect(sx - 40, sy - h * 0.58 - 3, 30, 16); ctx.fillRect(sx - 40, sy - h * 0.58 - 40, 16, 50);
+    ctx.fillRect(sx + 10, sy - h * 0.42 - 3, 30, 16); ctx.fillRect(sx + 24, sy - h * 0.42 - 34, 16, 44);
+    ctx.fillStyle = "#3f7a2e";
+    ctx.fillRect(sx - 11, sy - h, 22, h);
+    ctx.fillRect(sx - 37, sy - h * 0.58, 26, 10); ctx.fillRect(sx - 37, sy - h * 0.58 - 36, 10, 46);
+    ctx.fillRect(sx + 11, sy - h * 0.42, 26, 10); ctx.fillRect(sx + 27, sy - h * 0.42 - 30, 10, 40);
+    ctx.fillStyle = "#5aa043";
+    ctx.fillRect(sx - 11, sy - h, 6, h); ctx.fillRect(sx - 37, sy - h * 0.58 - 36, 4, 46); ctx.fillRect(sx + 27, sy - h * 0.42 - 30, 4, 40);
+  }
+  function drawSpikes(sp, ox, oy) {
+    var sx = Math.round(sp.x - ox), sy = Math.round(sp.y - oy), n = Math.round(sp.w / 18), tw = sp.w / n, i;
+    ctx.fillStyle = "#2b4f1d"; ctx.fillRect(sx, sy - 6, sp.w, 8);
+    for (i = 0; i < n; i++) {
+      var x0 = sx + i * tw;
+      ctx.beginPath(); ctx.moveTo(x0, sy - 4); ctx.lineTo(x0 + tw / 2, sy - SPIKE_H); ctx.lineTo(x0 + tw, sy - 4); ctx.closePath();
+      ctx.fillStyle = "#3f7a2e"; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#1d3a12"; ctx.stroke();
+      ctx.fillStyle = "#f4e6a0"; ctx.fillRect(Math.round(x0 + tw / 2 - 2), sy - SPIKE_H - 2, 4, 4);
+    }
+  }
+  function drawCheckpoint(cp, active, ox, oy) {
+    var sx = Math.round(cp.x - ox), sy = Math.round(cp.y - oy);
+    ctx.fillStyle = "#4a2a12"; ctx.fillRect(sx - 5, sy - 96, 10, 96);
+    ctx.fillStyle = active ? "#ffd25e" : "#9a8a6a"; ctx.fillRect(sx + 5, sy - 96, 50, 34);
+    ctx.fillStyle = "#4a2a12"; ctx.fillRect(sx + 5, sy - 96, 50, 4); ctx.fillRect(sx + 5, sy - 66, 50, 4);
+    ctx.fillStyle = active ? "#7a4a10" : "#5d5238"; ctx.font = "bold 24px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("★", sx + 30, sy - 70);
+  }
+  function drawFinish(ox, oy) {
+    var sx = Math.round(FINISH_X - ox), sy = Math.round(540 - oy);
+    ctx.fillStyle = "#4a2a12"; ctx.fillRect(sx - 80, sy - 240, 12, 240); ctx.fillRect(sx + 68, sy - 240, 12, 240);
+    ctx.fillStyle = "#c8442c"; ctx.fillRect(sx - 80, sy - 240, 160, 56);
+    ctx.fillStyle = "#2b1408"; ctx.fillRect(sx - 80, sy - 240, 160, 5); ctx.fillRect(sx - 80, sy - 189, 160, 5);
+    ctx.fillStyle = "#fff3dc"; ctx.font = "bold 28px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("★ ФИНИШ ★", sx, sy - 203);
+  }
+
+  function frameIndex() {
+    switch (p.state) {
+      case "crouch": return 0;
+      case "air": return p.vy < -VY_THR ? 1 : (p.vy > VY_THR ? 3 : 2);
+      case "landing": return 4;
+      case "recover": return 5;
+      default: return -1;
+    }
+  }
+  function drawPlayer(sx, sy) {
+    var air = Math.max(0, Math.min(1, (p.onGround ? 0 : 1)));
+    var shadowScale = 1 - Math.min(0.6, (600 - p.y) / 900);
+    if (air < 1) {
+      ctx.fillStyle = "rgba(60,25,10,.35)";
+      ctx.beginPath(); ctx.ellipse(sx, sy + 8, 80, 11, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    sy += 6;
+    var fi = frameIndex();
+    if (fi >= 0 && loaded.sheet) {
+      var fw = imgs.sheet.naturalWidth / FRAMES, fh = imgs.sheet.naturalHeight;
+      var s = CELL_H / fh, dw = fw * s;
+      ctx.drawImage(imgs.sheet, Math.round(fi * fw), 0, Math.round(fw), fh,
+        Math.round(sx - dw / 2), Math.round(sy - CELL_H), Math.round(dw), CELL_H);
+    } else if (loaded.still) {
+      var h = CELL_H * STATIC_RATIO, w = h * imgs.still.naturalWidth / imgs.still.naturalHeight;
+      var sway = Math.sin(p.bob) * 0.06 * (0.4 + speed / MAX_SPEED);
+      var sq = 1 + Math.sin(p.bob * 2) * 0.015;
+      ctx.save();
+      ctx.translate(sx, sy - h / 2); ctx.rotate(sway); ctx.scale(1, sq);
+      ctx.drawImage(imgs.still, Math.round(-w / 2), Math.round(-h / 2), Math.round(w), Math.round(h));
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#7a4a1e"; ctx.beginPath(); ctx.arc(sx, sy - 60, 60, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function render() {
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, W, H);
+    drawBackground();
+    var ox = Math.round(camX), oy = Math.round(camY), i;
+    for (i = 0; i < cacti.length; i++) {
+      var ca = cacti[i], cx = ca.x - ox;
+      if (cx > -80 && cx < W + 80) drawCactus(Math.round(cx), Math.round(ca.y - oy), ca.h);
+    }
+    for (i = 0; i < plats.length; i++) {
+      var pl = plats[i], px = pl.x - ox;
+      if (px > W || px + pl.w < 0) continue;
+      ctx.drawImage(pl.tex, px, Math.round(pl.y - oy));
+    }
+    for (i = 0; i < spikes.length; i++) { var sp = spikes[i]; if (sp.x - ox < W && sp.x + sp.w - ox > 0) drawSpikes(sp, ox, oy); }
+    for (i = 1; i < cps.length; i++) drawCheckpoint(cps[i], cps[i].x <= curCp.x, ox, oy);
+    drawFinish(ox, oy);
+    drawPlayer(Math.round(p.x - ox), Math.round(p.y - oy));
+    if (flash > 0) { ctx.fillStyle = "rgba(200,40,20," + Math.min(0.5, flash) + ")"; ctx.fillRect(0, 0, W, H); }
+  }
+
+  /* ---------- Главный цикл ---------- */
+  var last = 0;
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - last) / 1000 || 0.016);
+    last = ts;
+    var level = readLevel(dt);
+    lvlEl.style.width = (level * 100).toFixed(1) + "%";
+    if (running) {
+      update(dt, level);
+      elapsed += dt;
+    }
+    if (flash > 0) flash = Math.max(0, flash - dt);
+    // камера
+    var tx = Math.max(0, Math.min(END_X - W, p.x - SCREEN_X));
+    var ty = Math.max(-260, Math.min(0, p.y - 230));
+    camX += (tx - camX) * (1 - Math.exp(-dt * 9));
+    camY += (ty - camY) * (1 - Math.exp(-dt * 5));
+    render();
+    statsT += dt;
+    if (statsT > 0.2) {
+      statsT = 0;
+      statsEl.textContent = "⏱ " + fmt(elapsed) + "  ·  ☠ " + deaths + "  ·  " + Math.min(100, Math.round(p.x / FINISH_X * 100)) + "%";
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- Экраны и кнопки ---------- */
+  function hideStart() { startOv.hidden = true; if (!won) running = true; }
+  function showStart() { startOv.hidden = false; running = false; }
+  startBtn.addEventListener("click", startMic);
+  kbBtn.addEventListener("click", function () {
+    setStatus(micOn ? "Микрофон активен" : "Микрофон выключен — клавиатура: → и Пробел", micOn ? "ok" : "");
+    hideStart();
+  });
+  stopBtn.addEventListener("click", function () { stopMic(); setStatus("Микрофон выключен — клавиатура: → и Пробел", ""); });
+  againBtn.addEventListener("click", function () { winOv.hidden = true; resetGame(); running = true; });
+  fsBtn.addEventListener("click", function () {
+    var el = $("wrap");
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
+  });
+  window.addEventListener("pagehide", stopMic);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && micOn && audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  });
+  if (!window.isSecureContext) {
+    startMsg.textContent = "Страница открыта без HTTPS — микрофон может не работать. Используй GitHub Pages (https://…).";
+  }
+
+  resetGame();
+  ctx.imageSmoothingEnabled = false;
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
